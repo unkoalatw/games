@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dark Neumorphism 圈圈叉叉 - 無邊界版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        
+        :root {
+            /* 暗黑色系參數 */
+            --bg-color: #1a1c1e;
+            --shadow-light: #26292c;
+            --shadow-dark: #0e0f11;
+            --accent-blue: #60a5fa;
+            --accent-red: #f87171;
+            --text-main: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: var(--bg-color);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            color: var(--text-main);
+        }
+
+        /* 移除卡片感，改為透明容器 */
+        .game-wrapper {
+            width: 100%;
+            max-width: 500px;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* 凸起 */
+        .neu-outset {
+            background: var(--bg-color);
+            border-radius: 20px;
+            box-shadow: 6px 6px 12px var(--shadow-dark), 
+                        -6px -6px 12px var(--shadow-light);
+            transition: all 0.2s ease;
+        }
+
+        /* 下陷 */
+        .neu-inset {
+            background: var(--bg-color);
+            border-radius: 20px;
+            box-shadow: inset 6px 6px 12px var(--shadow-dark), 
+                        inset -6px -6px 12px var(--shadow-light);
+            transition: all 0.2s ease;
+        }
+
+        .cell {
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            cursor: pointer;
+            border: none;
+            outline: none;
+            width: 100%;
+        }
+
+        .cell.occupied {
+            box-shadow: inset 4px 4px 8px var(--shadow-dark), 
+                        inset -4px -4px 8px var(--shadow-light);
+            cursor: default;
+        }
+
+        .cell:active:not(.occupied) {
+            box-shadow: inset 6px 6px 12px var(--shadow-dark), 
+                        inset -6px -6px 12px var(--shadow-light);
+        }
+
+        .mode-btn {
+            font-size: 0.875rem;
+            padding: 0.75rem 1.5rem;
+            border-radius: 14px;
+            transition: all 0.2s ease;
+            color: #94a3b8;
+        }
+
+        .mode-btn.active {
+            box-shadow: inset 4px 4px 8px var(--shadow-dark), 
+                        inset -4px -4px 8px var(--shadow-light);
+            color: var(--accent-blue);
+            font-weight: bold;
+        }
+
+        .winner-line {
+            color: #34d399 !important;
+            text-shadow: 0 0 15px rgba(52, 211, 153, 0.6);
+        }
+
+        .reset-btn {
+            box-shadow: 8px 8px 16px var(--shadow-dark), 
+                        -8px -8px 16px var(--shadow-light);
+            color: #94a3b8;
+            padding: 1rem 2rem;
+            border-radius: 18px;
+            transition: all 0.2s ease;
+            width: 100%;
+            margin-top: 2rem;
+        }
+
+        .reset-btn:hover {
+            color: var(--accent-blue);
+        }
+
+        .reset-btn:active {
+            box-shadow: inset 4px 4px 8px var(--shadow-dark), 
+                        inset -4px -4px 8px var(--shadow-light);
+            transform: scale(0.98);
+        }
+
+        .score-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 1rem;
+            border-radius: 15px;
+            min-width: 80px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <h1 class="text-3xl font-bold mb-10 tracking-[0.3em] text-slate-300">圈圈叉叉 · 闇</h1>
+        
+        <!-- 模式選擇 -->
+        <div class="flex gap-6 mb-12 justify-center">
+            <button id="pvpMode" class="mode-btn neu-outset active">雙人對戰</button>
+            <button id="pveMode" class="mode-btn neu-outset">對戰機器人</button>
+        </div>
+
+        <!-- 狀態顯示 -->
+        <div id="status" class="text-xl font-bold mb-10 text-blue-400 h-8 transition-all">
+            輪到 ⭕ 玩家
+        </div>
+
+        <!-- 棋盤 -->
+        <div id="board" class="grid grid-cols-3 gap-6 w-full mb-10">
+            <div data-index="0" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="1" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="2" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="3" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="4" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="5" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="6" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="7" class="cell neu-outset text-blue-400 font-bold"></div>
+            <div data-index="8" class="cell neu-outset text-blue-400 font-bold"></div>
+        </div>
+
+        <!-- 計分 -->
+        <div class="flex justify-between w-full px-4 mb-10">
+            <div class="score-box neu-outset">
+                <span class="text-[10px] text-slate-500 font-bold mb-1 uppercase">⭕ <span id="labelX">玩家</span></span>
+                <span id="scoreX" class="text-2xl font-bold text-blue-400">0</span>
+            </div>
+            <div class="score-box neu-outset">
+                <span class="text-[10px] text-slate-500 font-bold mb-1 uppercase">❌ <span id="labelO">玩家</span></span>
+                <span id="scoreO" class="text-2xl font-bold text-red-400">0</span>
+            </div>
+        </div>
+
+        <!-- 重新開始 -->
+        <button id="resetBtn" class="reset-btn bg-transparent font-bold uppercase tracking-widest">
+            RESET GAME
+        </button>
+    </div>
+
+    <script>
+        const board = document.getElementById('board');
+        const cells = document.querySelectorAll('.cell');
+        const statusDisplay = document.getElementById('status');
+        const resetBtn = document.getElementById('resetBtn');
+        const scoreXDisplay = document.getElementById('scoreX');
+        const scoreODisplay = document.getElementById('scoreO');
+        const pvpModeBtn = document.getElementById('pvpMode');
+        const pveModeBtn = document.getElementById('pveMode');
+        const labelOText = document.getElementById('labelO');
+
+        let currentPlayer = "⭕"; 
+        let gameActive = true;
+        let gameState = ["", "", "", "", "", "", "", "", ""];
+        let scores = { "⭕": 0, "❌": 0 };
+        let isRobotMode = false;
+
+        const winningConditions = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8],
+            [0, 3, 6], [1, 4, 7], [2, 5, 8],
+            [0, 4, 8], [2, 4, 6]
+        ];
+
+        pvpModeBtn.addEventListener('click', () => setMode(false));
+        pveModeBtn.addEventListener('click', () => setMode(true));
+
+        function setMode(robotMode) {
+            isRobotMode = robotMode;
+            pvpModeBtn.classList.toggle('active', !robotMode);
+            pveModeBtn.classList.toggle('active', robotMode);
+            labelOText.innerText = robotMode ? "機器人" : "玩家";
+            resetGame();
+        }
+
+        function handleCellClick(e) {
+            const clickedCell = e.target;
+            const clickedCellIndex = parseInt(clickedCell.getAttribute('data-index'));
+
+            if (gameState[clickedCellIndex] !== "" || !gameActive) return;
+            if (isRobotMode && currentPlayer === "❌") return;
+
+            executeMove(clickedCell, clickedCellIndex);
+        }
+
+        function executeMove(cell, index) {
+            gameState[index] = currentPlayer;
+            cell.innerText = currentPlayer;
+            cell.classList.replace('neu-outset', 'occupied');
+            
+            if (currentPlayer === "❌") {
+                cell.style.color = "var(--accent-red)";
+            } else {
+                cell.style.color = "var(--accent-blue)";
+            }
+
+            if (checkResult()) return;
+
+            currentPlayer = currentPlayer === "⭕" ? "❌" : "⭕";
+            updateStatusUI();
+
+            if (isRobotMode && currentPlayer === "❌" && gameActive) {
+                setTimeout(makeRobotMove, 600);
+            }
+        }
+
+        function updateStatusUI() {
+            if (isRobotMode && currentPlayer === "❌") {
+                statusDisplay.innerText = `🤖 機器人正在下棋...`;
+                statusDisplay.style.color = "var(--accent-red)";
+            } else {
+                statusDisplay.innerText = `輪到 ${currentPlayer} 玩家`;
+                statusDisplay.style.color = currentPlayer === "⭕" ? "var(--accent-blue)" : "var(--accent-red)";
+            }
+        }
+
+        function makeRobotMove() {
+            if (!gameActive) return;
+            let moveIndex = findBestMove();
+            const targetCell = document.querySelector(`[data-index="${moveIndex}"]`);
+            executeMove(targetCell, moveIndex);
+        }
+
+        function findBestMove() {
+            let win = findWinningMove("❌");
+            if (win !== -1) return win;
+            let block = findWinningMove("⭕");
+            if (block !== -1) return block;
+            if (gameState[4] === "") return 4;
+            const corners = [0, 2, 6, 8].filter(i => gameState[i] === "");
+            if (corners.length > 0) return corners[Math.floor(Math.random() * corners.length)];
+            const available = gameState.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+            return available[Math.floor(Math.random() * available.length)];
+        }
+
+        function findWinningMove(player) {
+            for (let condition of winningConditions) {
+                const [a, b, c] = condition;
+                const vals = [gameState[a], gameState[b], gameState[c]];
+                if (vals.filter(v => v === player).length === 2 && vals.filter(v => v === "").length === 1) {
+                    return [a, b, c][vals.indexOf("")];
+                }
+            }
+            return -1;
+        }
+
+        function checkResult() {
+            let roundWon = false;
+            let winningCombo = [];
+
+            for (let condition of winningConditions) {
+                let a = gameState[condition[0]];
+                let b = gameState[condition[1]];
+                let c = gameState[condition[2]];
+                if (a !== '' && a === b && b === c) {
+                    roundWon = true;
+                    winningCombo = condition;
+                    break;
+                }
+            }
+
+            if (roundWon) {
+                const name = (isRobotMode && currentPlayer === "❌") ? "機器人" : `玩家 ${currentPlayer}`;
+                statusDisplay.innerText = `🏆 ${name} 獲勝！`;
+                statusDisplay.style.color = "#34d399";
+                winningCombo.forEach(idx => cells[idx].classList.add('winner-line'));
+                scores[currentPlayer]++;
+                updateScoreboard();
+                gameActive = false;
+                return true;
+            }
+
+            if (!gameState.includes("")) {
+                statusDisplay.innerText = "平局 🤝";
+                statusDisplay.style.color = "#94a3b8";
+                gameActive = false;
+                return true;
+            }
+            return false;
+        }
+
+        function updateScoreboard() {
+            scoreXDisplay.innerText = scores["⭕"];
+            scoreODisplay.innerText = scores["❌"];
+        }
+
+        function resetGame() {
+            currentPlayer = "⭕";
+            gameActive = true;
+            gameState = ["", "", "", "", "", "", "", "", ""];
+            updateStatusUI();
+            cells.forEach(cell => {
+                cell.innerText = "";
+                cell.className = "cell neu-outset text-blue-400 font-bold";
+                cell.style.color = "var(--accent-blue)";
+            });
+        }
+
+        cells.forEach(cell => cell.addEventListener('click', handleCellClick));
+        resetBtn.addEventListener('click', resetGame);
+    </script>
+</body>
+</html>
