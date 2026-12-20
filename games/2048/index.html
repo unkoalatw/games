@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2048 Neural Edition</title>
+    <!-- 引入科技感字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* 這些變數現在由 JS 動態控制，這裡只是預設值 */
+            --grid-size: 4;
+            --cell-size: 100px;
+            --cell-gap: 15px;
+            
+            /* Neural Theme Colors */
+            --bg-color: #050505;
+            --grid-bg-color: rgba(0, 20, 30, 0.8);
+            --grid-line-color: #003344;
+            --neon-cyan: #00f3ff;
+            --neon-red: #ff0055;
+            --neon-green: #00ff99;
+            --neon-yellow: #ffee00;
+            --text-glow: 0 0 10px rgba(0, 243, 255, 0.5);
+            
+            /* Text Colors */
+            --text-color: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 40px 20px; /* 增加上下內距，避免內容貼邊 */
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Orbitron', 'Share Tech Mono', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start; /* 改為靠上對齊，避免內容過多時被切掉 */
+            min-height: 100vh;
+            /* 修改 1: 允許垂直捲動 */
+            overflow-y: auto; 
+            
+            /* 修改 2: 增強背景格線可視度 (透明度 0.05 -> 0.15) */
+            background-image: 
+                linear-gradient(rgba(0, 243, 255, 0.15) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.15) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 500px;
+            margin-bottom: 30px;
+            border-bottom: 2px solid var(--neon-cyan);
+            padding-bottom: 10px;
+            position: relative;
+            flex-shrink: 0; /* 防止 header 被擠壓 */
+        }
+
+        .header::before {
+            content: "SYSTEM: ONLINE";
+            position: absolute;
+            top: -20px;
+            left: 0;
+            font-size: 10px;
+            color: var(--neon-cyan);
+            opacity: 0.7;
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        .title {
+            font-size: 48px;
+            font-weight: 700;
+            margin: 0;
+            color: var(--text-color);
+            text-shadow: 0 0 10px var(--neon-cyan), 0 0 20px var(--neon-cyan);
+            letter-spacing: 2px;
+        }
+
+        .scores-container {
+            display: flex;
+            gap: 15px;
+        }
+
+        .score-box {
+            background: rgba(0, 20, 30, 0.9);
+            border: 1px solid var(--neon-cyan);
+            padding: 5px 15px;
+            border-radius: 4px;
+            color: var(--neon-cyan);
+            text-align: center;
+            min-width: 80px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            height: 55px;
+            box-shadow: 0 0 10px rgba(0, 243, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .score-box::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: var(--neon-cyan);
+            opacity: 0.3;
+            animation: scanline 3s linear infinite;
+        }
+
+        @keyframes scanline {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+
+        .score-label {
+            font-size: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.7);
+            letter-spacing: 1px;
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        .score-value {
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 5px var(--neon-cyan);
+        }
+
+        .controls {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        /* 網格選擇器樣式 */
+        .grid-select-container {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .grid-selector {
+            background-color: rgba(0, 20, 30, 0.9);
+            color: var(--neon-cyan);
+            border: 1px solid var(--neon-cyan);
+            padding: 8px 10px;
+            height: 40px;
+            border-radius: 4px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            outline: none;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(0, 243, 255, 0.2);
+            appearance: none; /* 移除預設箭頭 */
+            -webkit-appearance: none;
+            padding-right: 30px; /* 預留箭頭空間 */
+            text-align: center;
+        }
+        
+        /* 自定義箭頭 */
+        .grid-select-container::after {
+            content: '▼';
+            font-size: 10px;
+            color: var(--neon-cyan);
+            position: absolute;
+            right: 10px;
+            pointer-events: none;
+        }
+
+        .grid-selector:hover {
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
+        }
+
+        .new-game-btn {
+            background-color: transparent;
+            color: var(--neon-red);
+            border: 1px solid var(--neon-red);
+            padding: 8px 25px;
+            height: 40px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 16px;
+            outline: none;
+            font-family: 'Orbitron', sans-serif;
+            text-shadow: 0 0 5px var(--neon-red);
+            box-shadow: 0 0 10px rgba(255, 0, 85, 0.2), inset 0 0 10px rgba(255, 0, 85, 0.1);
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .new-game-btn:hover {
+            background-color: rgba(255, 0, 85, 0.1);
+            box-shadow: 0 0 20px rgba(255, 0, 85, 0.4);
+        }
+
+        .new-game-btn:active {
+            transform: scale(0.98);
+        }
+
+        .game-container {
+            position: relative;
+            background-color: var(--grid-bg-color);
+            border: 2px solid var(--neon-cyan);
+            border-radius: 8px;
+            width: 500px;
+            height: 500px;
+            padding: var(--cell-gap);
+            /* 注意：這裡仍保持 touch-action: none 以防止在遊戲盤面上滑動時觸發捲動，
+               使用者需要在盤面以外的地方滑動才能捲動頁面 */
+            touch-action: none;
+            box-shadow: 0 0 30px rgba(0, 243, 255, 0.15);
+            background-image: 
+                linear-gradient(var(--neon-cyan), var(--neon-cyan)), 
+                linear-gradient(var(--neon-cyan), var(--neon-cyan)), 
+                linear-gradient(var(--neon-cyan), var(--neon-cyan)), 
+                linear-gradient(var(--neon-cyan), var(--neon-cyan));
+            background-repeat: no-repeat;
+            background-size: 2px 20px, 20px 2px;
+            background-position: left top, left top, right bottom, right bottom;
+            transition: width 0.3s, height 0.3s;
+            flex-shrink: 0; /* 防止遊戲區被擠壓 */
+        }
+
+        /* 背景網格 */
+        .grid-background {
+            display: grid;
+            grid-template-columns: repeat(var(--grid-size), 1fr);
+            grid-template-rows: repeat(var(--grid-size), 1fr);
+            gap: var(--cell-gap);
+            width: 100%;
+            height: 100%;
+        }
+
+        .grid-cell {
+            background-color: transparent;
+            /* 修改 3: 增強盤面空格的邊框可視度 (透明度 0.1 -> 0.3) */
+            border: 1px solid rgba(0, 243, 255, 0.3);
+            border-radius: 50%;
+            width: 100%;
+            height: 100%;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .tile-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+        }
+
+        .tile {
+            position: absolute;
+            width: var(--cell-size);
+            height: var(--cell-size);
+            transition: transform 100ms ease-in-out;
+            z-index: 10;
+        }
+
+        .tile-inner {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 40px; /* 預設大小，JS 會根據格子數量調整 */
+            background-color: #000;
+            border: 2px solid;
+            box-shadow: 0 0 10px currentColor, inset 0 0 10px currentColor;
+            color: #fff;
+            text-shadow: 0 0 5px currentColor;
+            position: relative;
+        }
+        
+        .tile-inner::after {
+            content: '';
+            position: absolute;
+            width: 80%;
+            height: 80%;
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 50%;
+        }
+
+        .tile-new .tile-inner {
+            animation: appear 200ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .tile-merged .tile-inner {
+            animation: pop 200ms ease;
+            filter: brightness(1.5);
+        }
+
+        @keyframes appear {
+            0% { opacity: 0; transform: scale(0); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+            100% { transform: scale(1); }
+        }
+
+        /* 數值配色表 */
+        .tile-inner.tile-2 { color: #00f3ff; border-color: #00f3ff; }
+        .tile-inner.tile-4 { color: #00bbff; border-color: #00bbff; }
+        .tile-inner.tile-8 { color: #0088ff; border-color: #0088ff; }
+        .tile-inner.tile-16 { color: #4d4dff; border-color: #4d4dff; }
+        .tile-inner.tile-32 { color: #9900ff; border-color: #9900ff; }
+        .tile-inner.tile-64 { color: #d500ff; border-color: #d500ff; }
+        .tile-inner.tile-128 { color: #ff00cc; border-color: #ff00cc; }
+        .tile-inner.tile-256 { color: #ff0066; border-color: #ff0066; }
+        .tile-inner.tile-512 { color: #ff0000; border-color: #ff0000; }
+        .tile-inner.tile-1024 { color: #ffae00; border-color: #ffae00; box-shadow: 0 0 20px currentColor; }
+        .tile-inner.tile-2048 { color: #ffee00; border-color: #ffee00; box-shadow: 0 0 30px currentColor; }
+        .tile-inner.tile-super { color: #ffffff; border-color: #ffffff; box-shadow: 0 0 20px #fff; }
+
+        .game-over-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 10, 15, 0.85);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 500ms;
+            backdrop-filter: blur(5px);
+            border-radius: 6px;
+        }
+
+        .game-over-overlay.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .game-over-text {
+            font-size: 50px;
+            font-weight: 700;
+            color: var(--neon-red);
+            text-shadow: 0 0 20px var(--neon-red);
+            margin-bottom: 20px;
+            font-family: 'Orbitron', sans-serif;
+            letter-spacing: 5px;
+        }
+
+        @media (max-width: 520px) {
+            .container { width: 280px; }
+            .header, .controls, .game-container { width: 280px; max-width: 100%; }
+            .game-container { height: 280px; }
+            .title { font-size: 32px; }
+            .new-game-btn { font-size: 14px; padding: 0 15px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1 class="title">NEURAL 2048</h1>
+        <div class="scores-container">
+            <div class="score-box">
+                <div class="score-label">SCORE</div>
+                <div class="score-value" id="score">0</div>
+            </div>
+            <div class="score-box">
+                <div class="score-label">BEST</div>
+                <div class="score-value" id="best-score">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="grid-select-container">
+            <select id="grid-selector" class="grid-selector">
+                <option value="3">3 x 3</option>
+                <option value="4" selected>4 x 4</option>
+                <option value="5">5 x 5</option>
+                <option value="6">6 x 6</option>
+                <option value="8">8 x 8</option>
+            </select>
+        </div>
+        <button class="new-game-btn" onclick="game.restart()">NEW GAME</button>
+    </div>
+
+    <div class="game-container" id="game-container">
+        <!-- 背景網格將由 JS 動態生成 -->
+        <div class="grid-background" id="grid-background"></div>
+
+        <div class="tile-container" id="tile-container"></div>
+
+        <div class="game-over-overlay" id="game-over">
+            <div class="game-over-text">SYSTEM FAIL</div>
+            <button class="new-game-btn" onclick="game.restart()">REBOOT</button>
+        </div>
+    </div>
+
+    <script>
+        class Tile {
+            constructor(container, x, y, value) {
+                this.x = x;
+                this.y = y;
+                this.value = value || (Math.random() < 0.9 ? 2 : 4);
+                this.container = container;
+                
+                this.element = document.createElement('div');
+                this.element.classList.add('tile');
+                
+                this.innerElement = document.createElement('div');
+                this.innerElement.classList.add('tile-inner');
+                this.element.appendChild(this.innerElement);
+
+                this.element.classList.add('tile-new');
+                
+                this.updateAppearance();
+                this.updatePosition();
+                
+                this.container.appendChild(this.element);
+                
+                setTimeout(() => {
+                    this.element.classList.remove('tile-new');
+                }, 200);
+            }
+
+            setXY(x, y) {
+                this.x = x;
+                this.y = y;
+                this.updatePosition();
+            }
+
+            setValue(newValue) {
+                this.value = newValue;
+                this.innerElement.textContent = this.value;
+                this.updateAppearance();
+                
+                this.element.classList.add('tile-merged');
+                setTimeout(() => {
+                    this.element.classList.remove('tile-merged');
+                }, 200);
+            }
+
+            updateAppearance() {
+                this.innerElement.textContent = this.value;
+                this.innerElement.className = 'tile-inner'; 
+                if (this.value <= 2048) {
+                    this.innerElement.classList.add(`tile-${this.value}`);
+                } else {
+                    this.innerElement.classList.add('tile-super');
+                }
+                
+                // 動態調整字體大小以適應小格子
+                const root = document.documentElement;
+                const gridSize = parseInt(getComputedStyle(root).getPropertyValue('--grid-size'));
+                if (gridSize >= 6) {
+                    this.innerElement.style.fontSize = this.value > 1000 ? '16px' : '22px';
+                } else if (gridSize === 5) {
+                    this.innerElement.style.fontSize = this.value > 1000 ? '20px' : '28px';
+                } else {
+                    this.innerElement.style.fontSize = ''; // 使用 CSS 預設
+                }
+            }
+
+            updatePosition() {
+                // 直接讀取 CSS 變數，這些變數已經由 GameManager 計算好
+                const root = document.documentElement;
+                const cellSize = parseFloat(getComputedStyle(root).getPropertyValue('--cell-size'));
+                const cellGap = parseFloat(getComputedStyle(root).getPropertyValue('--cell-gap'));
+                
+                // 計算位置：(gap + size) * index + gap
+                const xPos = this.x * (cellSize + cellGap) + cellGap;
+                const yPos = this.y * (cellSize + cellGap) + cellGap;
+                
+                this.element.style.transform = `translate(${xPos}px, ${yPos}px)`;
+            }
+
+            remove() {
+                this.element.remove();
+            }
+        }
+
+        class GameManager {
+            constructor() {
+                this.gridSize = 4;
+                this.tiles = [];
+                this.score = 0;
+                this.bestScore = localStorage.getItem('2048-best') || 0;
+                this.tileContainer = document.getElementById('tile-container');
+                this.gridBackground = document.getElementById('grid-background');
+                this.scoreEl = document.getElementById('score');
+                this.bestScoreEl = document.getElementById('best-score');
+                this.gameOverOverlay = document.getElementById('game-over');
+                this.gridSelector = document.getElementById('grid-selector');
+                
+                this.isProcessing = false;
+                
+                this.initInput();
+                this.initGridSelector();
+                this.updateDimensions(); // 初始化尺寸
+                this.restart();
+                this.updateScore(0);
+                
+                // 監聽視窗大小改變以重新計算尺寸
+                let resizeTimeout;
+                window.addEventListener('resize', () => {
+                    clearTimeout(resizeTimeout);
+                    resizeTimeout = setTimeout(() => {
+                        this.updateDimensions();
+                        this.tiles.forEach(tile => tile.updatePosition());
+                    }, 100);
+                });
+            }
+            
+            initGridSelector() {
+                this.gridSelector.addEventListener('change', (e) => {
+                    this.gridSize = parseInt(e.target.value);
+                    this.updateDimensions();
+                    this.restart();
+                    // 移除焦點，避免按方向鍵時觸發選單
+                    e.target.blur();
+                });
+            }
+
+            updateDimensions() {
+                // 1. 決定容器寬度
+                const isMobile = window.innerWidth <= 520;
+                const containerWidth = isMobile ? 280 : 500;
+                
+                // 2. 決定間距 (格子越多，間距越小比較好看)
+                let gap = isMobile ? 8 : 15;
+                if (this.gridSize >= 6) gap = isMobile ? 4 : 8;
+                
+                // 3. 計算格子大小
+                // 總寬度 = (gap * (n+1)) + (size * n)
+                // size = (總寬度 - gap * (n+1)) / n
+                const cellSize = (containerWidth - (gap * (this.gridSize + 1))) / this.gridSize;
+                
+                // 4. 更新 CSS 變數
+                const root = document.documentElement;
+                root.style.setProperty('--grid-size', this.gridSize);
+                root.style.setProperty('--cell-size', `${cellSize}px`);
+                root.style.setProperty('--cell-gap', `${gap}px`);
+                
+                // 5. 重繪背景網格
+                this.drawBackground();
+                
+                // 6. 更新現有方塊外觀(字體大小)
+                this.tiles.forEach(t => t.updateAppearance());
+            }
+
+            drawBackground() {
+                this.gridBackground.innerHTML = '';
+                for (let i = 0; i < this.gridSize * this.gridSize; i++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell';
+                    this.gridBackground.appendChild(cell);
+                }
+            }
+
+            restart() {
+                this.tileContainer.innerHTML = '';
+                this.tiles = [];
+                this.score = 0;
+                this.isProcessing = false;
+                this.updateScore(0);
+                this.gameOverOverlay.classList.remove('show');
+                
+                this.addRandomTile();
+                this.addRandomTile();
+            }
+
+            getTileAt(x, y) {
+                return this.tiles.find(t => t.x === x && t.y === y);
+            }
+
+            addRandomTile() {
+                const emptyCells = [];
+                for (let y = 0; y < this.gridSize; y++) {
+                    for (let x = 0; x < this.gridSize; x++) {
+                        if (!this.getTileAt(x, y)) {
+                            emptyCells.push({x, y});
+                        }
+                    }
+                }
+
+                if (emptyCells.length > 0) {
+                    const randomCell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                    const tile = new Tile(this.tileContainer, randomCell.x, randomCell.y);
+                    this.tiles.push(tile);
+                }
+            }
+
+            updateScore(add) {
+                this.score += add;
+                this.scoreEl.textContent = this.score;
+                if (this.score > this.bestScore) {
+                    this.bestScore = this.score;
+                    localStorage.setItem('2048-best', this.bestScore);
+                }
+                this.bestScoreEl.textContent = this.bestScore;
+            }
+
+            move(direction) {
+                if (this.isProcessing) return;
+
+                const vector = this.getVector(direction);
+                const traversals = this.buildTraversals(vector);
+                let moved = false;
+                
+                this.isProcessing = true;
+
+                traversals.x.forEach(x => {
+                    traversals.y.forEach(y => {
+                        const tile = this.getTileAt(x, y);
+                        if (tile) {
+                            const positions = this.findFarthestPosition({x, y}, vector);
+                            const next = this.getTileAt(positions.next.x, positions.next.y);
+
+                            if (next && next.value === tile.value && !next.mergedFrom) {
+                                const mergedValue = tile.value * 2;
+                                
+                                tile.setXY(positions.next.x, positions.next.y);
+                                
+                                tile.element.style.zIndex = 10; 
+                                next.element.style.zIndex = 9;
+
+                                next.mergedFrom = true;
+
+                                setTimeout(() => {
+                                    tile.remove();
+                                    next.setValue(mergedValue);
+                                    next.mergedFrom = null; 
+                                    next.element.style.zIndex = 10;
+                                }, 150); 
+                                
+                                this.tiles = this.tiles.filter(t => t !== tile);
+                                
+                                moved = true;
+                                this.updateScore(mergedValue);
+                            } else {
+                                if (x !== positions.farthest.x || y !== positions.farthest.y) {
+                                    tile.setXY(positions.farthest.x, positions.farthest.y);
+                                    moved = true;
+                                }
+                            }
+                        }
+                    });
+                });
+                
+                this.tiles.forEach(t => t.mergedFrom = null);
+
+                if (moved) {
+                    setTimeout(() => {
+                        this.addRandomTile();
+                        this.isProcessing = false;
+                        if (this.isGameOver()) {
+                            this.gameOverOverlay.classList.add('show');
+                        }
+                    }, 150); 
+                } else {
+                    this.isProcessing = false;
+                }
+            }
+
+            getVector(direction) {
+                const map = {
+                    0: { x: 0, y: -1 }, // Up
+                    1: { x: 1, y: 0 },  // Right
+                    2: { x: 0, y: 1 },  // Down
+                    3: { x: -1, y: 0 }  // Left
+                };
+                return map[direction];
+            }
+
+            buildTraversals(vector) {
+                const traversals = { x: [], y: [] };
+                for (let pos = 0; pos < this.gridSize; pos++) {
+                    traversals.x.push(pos);
+                    traversals.y.push(pos);
+                }
+
+                if (vector.x === 1) traversals.x = traversals.x.reverse();
+                if (vector.y === 1) traversals.y = traversals.y.reverse();
+
+                return traversals;
+            }
+
+            findFarthestPosition(cell, vector) {
+                let previous;
+                do {
+                    previous = cell;
+                    cell = { x: previous.x + vector.x, y: previous.y + vector.y };
+                } while (
+                    this.withinBounds(cell) &&
+                    !this.getTileAt(cell.x, cell.y)
+                );
+
+                return {
+                    farthest: previous,
+                    next: cell
+                };
+            }
+
+            withinBounds(cell) {
+                return cell.x >= 0 && cell.x < this.gridSize &&
+                       cell.y >= 0 && cell.y < this.gridSize;
+            }
+
+            isGameOver() {
+                if (this.tiles.length < this.gridSize * this.gridSize) return false;
+
+                for (let y = 0; y < this.gridSize; y++) {
+                    for (let x = 0; x < this.gridSize; x++) {
+                        const tile = this.getTileAt(x, y);
+                        if (!tile) continue; 
+                        
+                        const dirs = [{x: 1, y: 0}, {x: 0, y: 1}];
+                        for (let d of dirs) {
+                            const neighbor = this.getTileAt(x + d.x, y + d.y);
+                            if (neighbor && neighbor.value === tile.value) {
+                                return false; 
+                            }
+                        }
+                    }
+                }
+                return true;
+            }
+
+            initInput() {
+                document.addEventListener('keydown', (e) => {
+                    const map = {
+                        38: 0, 39: 1, 40: 2, 37: 3, 
+                        75: 0, 76: 1, 74: 2, 72: 3, 
+                        87: 0, 68: 1, 83: 2, 65: 3  
+                    };
+                    
+                    if (map[e.keyCode] !== undefined) {
+                        e.preventDefault();
+                        this.move(map[e.keyCode]);
+                    }
+                });
+
+                let touchStartX, touchStartY;
+                const gameContainer = document.getElementById('game-container');
+
+                gameContainer.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 1) return;
+                    touchStartX = e.touches[0].clientX;
+                    touchStartY = e.touches[0].clientY;
+                }, {passive: false});
+
+                gameContainer.addEventListener('touchend', (e) => {
+                    if (!touchStartX || !touchStartY) return;
+
+                    const touchEndX = e.changedTouches[0].clientX;
+                    const touchEndY = e.changedTouches[0].clientY;
+
+                    const dx = touchEndX - touchStartX;
+                    const dy = touchEndY - touchStartY;
+                    const absDx = Math.abs(dx);
+                    const absDy = Math.abs(dy);
+
+                    if (Math.max(absDx, absDy) > 30) {
+                        if (absDx > absDy) {
+                            this.move(dx > 0 ? 1 : 3);
+                        } else {
+                            this.move(dy > 0 ? 2 : 0);
+                        }
+                    }
+                    
+                    touchStartX = null;
+                    touchStartY = null;
+                });
+            }
+        }
+
+        const game = new GameManager();
+    </script>
+</body>
+</html>

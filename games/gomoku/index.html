@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋 - 難度挑戰版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f8fafc;
+            touch-action: manipulation;
+        }
+        .wood-texture {
+            background-color: #e3c08d;
+            background-image: url('https://www.transparenttextures.com/patterns/wood-pattern-with-twigs.png');
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+            border: 8px solid #8b4513;
+            border-radius: 8px;
+        }
+        .difficulty-btn.active {
+            background-color: #1e40af;
+            color: white;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center p-4 min-h-screen">
+
+    <!-- 標題 -->
+    <div class="w-full max-w-md text-center mb-6">
+        <h1 class="text-3xl font-extrabold text-amber-900 mb-2">五子棋大戰</h1>
+        <div id="gameStatus" class="bg-white rounded-xl py-2 px-6 shadow-md inline-block font-bold text-gray-700 border-b-4 border-amber-200">
+            你好尾熊！請選擇難度開始
+        </div>
+    </div>
+
+    <!-- 難度選擇 -->
+    <div class="flex space-x-2 mb-6 w-full max-w-md">
+        <button onclick="setDifficulty('easy')" id="btn-easy" class="difficulty-btn flex-1 py-2 rounded-lg bg-white border border-gray-300 font-semibold transition-all">簡單</button>
+        <button onclick="setDifficulty('medium')" id="btn-medium" class="difficulty-btn active flex-1 py-2 rounded-lg bg-white border border-gray-300 font-semibold transition-all">中等</button>
+        <button onclick="setDifficulty('hard')" id="btn-hard" class="difficulty-btn flex-1 py-2 rounded-lg bg-white border border-gray-300 font-semibold transition-all">困難</button>
+    </div>
+
+    <!-- 遊戲畫布 -->
+    <div class="relative inline-block">
+        <canvas id="board" width="600" height="600" class="wood-texture cursor-pointer"></canvas>
+        
+        <!-- 勝負彈窗 -->
+        <div id="winnerModal" class="hidden absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm rounded-lg">
+            <div class="bg-white p-8 rounded-2xl shadow-2xl text-center">
+                <h2 id="winnerText" class="text-4xl font-black mb-6 text-amber-600">黑棋獲勝！</h2>
+                <button onclick="resetGame()" class="bg-amber-600 hover:bg-amber-700 text-white px-10 py-4 rounded-full font-bold shadow-xl transition-transform active:scale-95">
+                    再挑戰一次
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 功能按鈕 -->
+    <div class="w-full max-w-md mt-6 grid grid-cols-2 gap-4">
+        <button onclick="undo()" class="bg-slate-700 text-white py-3 rounded-xl font-bold shadow hover:bg-slate-800">
+            悔棋
+        </button>
+        <button onclick="resetGame()" class="bg-rose-500 text-white py-3 rounded-xl font-bold shadow hover:bg-rose-600">
+            重開
+        </button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('board');
+        const ctx = canvas.getContext('2d');
+        const statusEl = document.getElementById('gameStatus');
+        const modal = document.getElementById('winnerModal');
+        const winnerText = document.getElementById('winnerText');
+
+        const SIZE = 15;
+        const PADDING = 30;
+        const CELL = (canvas.width - PADDING * 2) / (SIZE - 1);
+        
+        let board = [];
+        let history = [];
+        let isBlackTurn = true;
+        let gameOver = false;
+        let difficulty = 'medium'; // easy, medium, hard
+        let lastMove = null;
+
+        function initBoard() {
+            board = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+            history = [];
+            isBlackTurn = true;
+            gameOver = false;
+            lastMove = null;
+            modal.classList.add('hidden');
+            updateUI();
+            draw();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 棋盤格線
+            ctx.strokeStyle = '#4b2c11';
+            ctx.lineWidth = 1.5;
+            for (let i = 0; i < SIZE; i++) {
+                ctx.beginPath();
+                ctx.moveTo(PADDING, PADDING + i * CELL);
+                ctx.lineTo(canvas.width - PADDING, PADDING + i * CELL);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(PADDING + i * CELL, PADDING);
+                ctx.lineTo(PADDING + i * CELL, canvas.height - PADDING);
+                ctx.stroke();
+            }
+
+            // 星位
+            [3, 7, 11].forEach(r => [3, 7, 11].forEach(c => {
+                ctx.beginPath();
+                ctx.arc(PADDING + c * CELL, PADDING + r * CELL, 4, 0, Math.PI * 2);
+                ctx.fillStyle = '#4b2c11';
+                ctx.fill();
+            }));
+
+            // 棋子
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] !== 0) drawPiece(r, c, board[r][c]);
+                }
+            }
+
+            // 最後落子標記
+            if (lastMove) {
+                ctx.beginPath();
+                ctx.arc(PADDING + lastMove.c * CELL, PADDING + lastMove.r * CELL, 4, 0, Math.PI * 2);
+                ctx.fillStyle = '#ef4444';
+                ctx.fill();
+            }
+        }
+
+        function drawPiece(r, c, type) {
+            const x = PADDING + c * CELL;
+            const y = PADDING + r * CELL;
+            
+            ctx.save();
+            ctx.shadowBlur = 6;
+            ctx.shadowColor = 'rgba(0,0,0,0.4)';
+            ctx.shadowOffsetY = 3;
+
+            const grad = ctx.createRadialGradient(x - CELL * 0.15, y - CELL * 0.15, CELL * 0.05, x, y, CELL * 0.4);
+            if (type === 1) {
+                grad.addColorStop(0, '#555');
+                grad.addColorStop(1, '#000');
+            } else {
+                grad.addColorStop(0, '#fff');
+                grad.addColorStop(1, '#ccc');
+            }
+            
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(x, y, CELL * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        canvas.addEventListener('click', (e) => {
+            if (gameOver || !isBlackTurn) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const scale = canvas.width / rect.width;
+            const x = (e.clientX - rect.left) * scale;
+            const y = (e.clientY - rect.top) * scale;
+
+            const c = Math.round((x - PADDING) / CELL);
+            const r = Math.round((y - PADDING) / CELL);
+
+            if (r >= 0 && r < SIZE && c >= 0 && c < SIZE && board[r][c] === 0) {
+                placePiece(r, c);
+            }
+        });
+
+        function placePiece(r, c) {
+            const player = isBlackTurn ? 1 : 2;
+            board[r][c] = player;
+            history.push({ r, c, player });
+            lastMove = { r, c };
+            draw();
+
+            if (checkWin(r, c, player)) {
+                endGame(player);
+                return;
+            }
+
+            isBlackTurn = !isBlackTurn;
+            updateUI();
+
+            if (!isBlackTurn && !gameOver) {
+                setTimeout(aiMove, 400);
+            }
+        }
+
+        function setDifficulty(level) {
+            difficulty = level;
+            document.querySelectorAll('.difficulty-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`btn-${level}`).classList.add('active');
+            resetGame();
+        }
+
+        function updateUI() {
+            if (gameOver) return;
+            statusEl.innerText = isBlackTurn ? "你的回合 (黑棋)" : "電腦正在思考...";
+            statusEl.className = isBlackTurn 
+                ? "bg-white rounded-xl py-2 px-6 shadow-md inline-block font-bold text-black border-b-4 border-black" 
+                : "bg-white rounded-xl py-2 px-6 shadow-md inline-block font-bold text-gray-400 border-b-4 border-gray-200 animate-pulse";
+        }
+
+        // --- AI 核心邏輯 ---
+        function aiMove() {
+            let moves = [];
+
+            // 獲取所有空位並評分
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] === 0) {
+                        // 困難度影響係數
+                        let defenseWeight = difficulty === 'hard' ? 1.0 : (difficulty === 'medium' ? 0.8 : 0.4);
+                        let score = evaluate(r, c, 2) + evaluate(r, c, 1) * defenseWeight;
+                        
+                        // 中心加成
+                        const distToCenter = Math.abs(r - 7) + Math.abs(c - 7);
+                        score += (14 - distToCenter) * 0.1;
+                        
+                        moves.push({ r, c, score });
+                    }
+                }
+            }
+
+            // 根據難度選擇
+            moves.sort((a, b) => b.score - a.score);
+            
+            let finalMove;
+            if (difficulty === 'easy') {
+                // 簡單：從前 15 名好的位置中隨機挑選
+                const pool = moves.slice(0, 15);
+                finalMove = pool[Math.floor(Math.random() * pool.length)];
+            } else if (difficulty === 'medium') {
+                // 中等：偶爾會手滑 (10% 機率不選最好的)
+                finalMove = Math.random() > 0.1 ? moves[0] : moves[Math.floor(Math.random() * 3)];
+            } else {
+                // 困難：絕對選擇最優解
+                finalMove = moves[0];
+            }
+
+            placePiece(finalMove.r, finalMove.c);
+        }
+
+        function evaluate(r, c, p) {
+            const dirs = [[1,0], [0,1], [1,1], [1,-1]];
+            let total = 0;
+
+            for (let [dr, dc] of dirs) {
+                let line = 1;
+                let block = 0;
+                let space = 0;
+
+                // 檢查兩個方向
+                [1, -1].forEach(side => {
+                    for (let i = 1; i < 5; i++) {
+                        const nr = r + dr * i * side, nc = c + dc * i * side;
+                        if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE) {
+                            if (board[nr][nc] === p) line++;
+                            else if (board[nr][nc] === 0) { space++; break; }
+                            else { block++; break; }
+                        } else { block++; break; }
+                    }
+                });
+
+                // 評分系統
+                if (line >= 5) total += 100000;
+                else if (line === 4) total += (block === 0 ? 15000 : (block === 1 ? 2000 : 0));
+                else if (line === 3) total += (block === 0 ? 3000 : (block === 1 ? 500 : 0));
+                else if (line === 2) total += (block === 0 ? 500 : (block === 1 ? 100 : 0));
+            }
+            return total;
+        }
+
+        function checkWin(r, c, p) {
+            const dirs = [[1,0], [0,1], [1,1], [1,-1]];
+            for (let [dr, dc] of dirs) {
+                let count = 1;
+                [1, -1].forEach(side => {
+                    for (let i = 1; i < 5; i++) {
+                        const nr = r + dr * i * side, nc = c + dc * i * side;
+                        if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc] === p) count++;
+                        else break;
+                    }
+                });
+                if (count >= 5) return true;
+            }
+            return false;
+        }
+
+        function undo() {
+            if (history.length < 2 || gameOver) return;
+            history.pop(); // 電腦
+            history.pop(); // 玩家
+            board = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+            history.forEach(s => board[s.r][s.c] = s.player);
+            lastMove = history.length > 0 ? history[history.length - 1] : null;
+            isBlackTurn = true;
+            draw();
+            updateUI();
+        }
+
+        function endGame(player) {
+            gameOver = true;
+            winnerText.innerText = player === 1 ? "你贏了！尾熊大師！" : "電腦贏了！再接再厲！";
+            modal.classList.remove('hidden');
+        }
+
+        function resetGame() {
+            initBoard();
+        }
+
+        initBoard();
+    </script>
+</body>
+</html>
+
